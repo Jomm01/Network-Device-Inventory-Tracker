@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetTrack</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 30px auto; padding: 0 15px; }
+        h1 { margin-bottom: 0; }
+        .subtitle { color: #555; margin-top: 4px; }
+        form { display: grid; gap: 10px; margin: 20px 0; }
+        input, select, button { padding: 8px; font-size: 1rem; }
+        button { cursor: pointer; }
+        .error { background: #fde2e2; color: #a12020; padding: 10px; border-radius: 4px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+        th { background: #f0f0f0; }
+    </style>
+</head>
+<body>
+    <h1>NetTrack</h1>
+    <p class="subtitle">Network Device Inventory Tracker</p>
+
+    {% if error %}
+        <p class="error">{{ error }}</p>
+    {% endif %}
+
+    <form method="POST" action="/add">
+        <input type="text" name="name" placeholder="Device name (e.g. Lab-Switch-01)"
+               value="{{ form.get('name', '') }}" required>
+
+        <select name="device_type" required>
+            <option value="">Select device type</option>
+            {% for t in device_types %}
+                <option value="{{ t }}" {% if form.get('device_type') == t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+        </select>
+
+        <input type="text" name="ip_address" placeholder="IP address (e.g. 192.168.1.10)"
+               value="{{ form.get('ip_address', '') }}" required>
+
+        <input type="text" name="location" placeholder="Location (optional)"
+               value="{{ form.get('location', '') }}">
+
+        <button type="submit">Add device</button>
+    </form>
+
+    <h2>Saved devices</h2>
+    {% if devices %}
+        <table>
+            <tr>
+                <th>ID</th><th>Name</th><th>Type</th><th>IP address</th><th>Location</th><th>Added</th>
+            </tr>
+            {% for d in devices %}
+            <tr>
+                <td>{{ d.id }}</td>
+                <td>{{ d.name }}</td>
+                <td>{{ d.device_type }}</td>
+                <td>{{ d.ip_address }}</td>
+                <td>{{ d.location or '-' }}</td>
+                <td>{{ d.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+    {% else %}
+        <p>No devices saved yet.</p>
+    {% endif %}
+</body>
+</html>
