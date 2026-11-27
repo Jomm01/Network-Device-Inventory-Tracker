@@ -3,67 +3,372 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NetTrack</title>
+    <title>NetTrack · Network Device Inventory</title>
     <style>
-        body { font-family: Arial, sans-serif; max-width: 800px; margin: 30px auto; padding: 0 15px; }
-        h1 { margin-bottom: 0; }
-        .subtitle { color: #555; margin-top: 4px; }
-        form { display: grid; gap: 10px; margin: 20px 0; }
-        input, select, button { padding: 8px; font-size: 1rem; }
-        button { cursor: pointer; }
-        .error { background: #fde2e2; color: #a12020; padding: 10px; border-radius: 4px; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
-        th { background: #f0f0f0; }
+        :root {
+            --navy: #0d274d;
+            --navy-soft: #4a6382;
+            --blue: #049fd9;
+            --blue-dark: #0077b8;
+            --blue-light: #e5f5fc;
+            --blue-mist: #f3f9fd;
+            --border: #d9e7f1;
+            --white: #ffffff;
+            --red: #c62828;
+            --red-light: #fdecec;
+            --radius: 12px;
+            --shadow: 0 1px 2px rgba(13, 39, 77, 0.04), 0 4px 16px rgba(13, 39, 77, 0.05);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+            background: var(--blue-mist);
+            color: var(--navy);
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ---------- Header ---------- */
+        .topbar {
+            background: var(--white);
+            border-bottom: 1px solid var(--border);
+        }
+        .topbar-inner {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+        .brand-mark {
+            width: 38px; height: 38px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--blue) 0%, var(--blue-dark) 100%);
+            display: grid; place-items: center;
+        }
+        .brand-name { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; }
+        .brand-tag { font-size: 0.8rem; color: var(--navy-soft); }
+        .api-link {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--blue-dark);
+            text-decoration: none;
+            padding: 8px 14px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            transition: background 0.15s, border-color 0.15s;
+        }
+        .api-link:hover { background: var(--blue-light); border-color: var(--blue); }
+
+        /* ---------- Layout ---------- */
+        main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 56px; }
+
+        .page-head { margin-bottom: 24px; }
+        .page-head h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }
+        .page-head p { color: var(--navy-soft); margin-top: 4px; }
+
+        /* ---------- Stats ---------- */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+        .stat {
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px 18px;
+        }
+        .stat-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--navy-soft);
+        }
+        .stat-value { font-size: 1.75rem; font-weight: 700; margin-top: 2px; }
+        .stat.primary { background: var(--navy); border-color: var(--navy); color: var(--white); }
+        .stat.primary .stat-label { color: #9fd8f0; }
+
+        .grid { display: grid; grid-template-columns: 340px 1fr; gap: 24px; align-items: start; }
+
+        .card {
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+        }
+        .card-head {
+            padding: 18px 22px;
+            border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        .card-head h2 { font-size: 1rem; font-weight: 700; }
+        .card-body { padding: 22px; }
+        .count-pill {
+            font-size: 0.75rem; font-weight: 600;
+            background: var(--blue-light); color: var(--blue-dark);
+            padding: 3px 10px; border-radius: 999px;
+        }
+
+        /* ---------- Form ---------- */
+        .field { margin-bottom: 16px; }
+        .field label {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+        .field .optional { font-weight: 400; color: var(--navy-soft); }
+        .field input, .field select {
+            width: 100%;
+            padding: 10px 12px;
+            font: inherit;
+            font-size: 0.95rem;
+            color: var(--navy);
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            outline: none;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .field input::placeholder { color: #9aaec4; }
+        .field input:focus, .field select:focus {
+            border-color: var(--blue);
+            box-shadow: 0 0 0 3px rgba(4, 159, 217, 0.15);
+        }
+        .btn {
+            width: 100%;
+            padding: 11px 16px;
+            font: inherit;
+            font-weight: 600;
+            color: var(--white);
+            background: var(--blue);
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.05s;
+        }
+        .btn:hover { background: var(--blue-dark); }
+        .btn:active { transform: translateY(1px); }
+
+        .alert {
+            display: flex; gap: 10px; align-items: flex-start;
+            background: var(--red-light);
+            color: var(--red);
+            border: 1px solid #f5c6c6;
+            border-radius: 8px;
+            padding: 12px 14px;
+            font-size: 0.9rem;
+            margin-bottom: 18px;
+        }
+
+        /* ---------- Table ---------- */
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        th {
+            text-align: left;
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--navy-soft);
+            background: var(--blue-mist);
+            padding: 12px 22px;
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+        td { padding: 14px 22px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        tr:last-child td { border-bottom: none; }
+        tbody tr { transition: background 0.1s; }
+        tbody tr:hover { background: var(--blue-mist); }
+
+        .device-name { font-weight: 600; }
+        .device-id { font-size: 0.75rem; color: var(--navy-soft); }
+        .ip {
+            font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+            font-size: 0.85rem;
+            color: var(--blue-dark);
+        }
+        .muted { color: var(--navy-soft); }
+        .date { color: var(--navy-soft); font-size: 0.82rem; white-space: nowrap; }
+
+        .badge {
+            display: inline-block;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .badge-router       { background: #dff3fb; color: #00679f; }
+        .badge-switch       { background: #e0f7f4; color: #0b7a6d; }
+        .badge-access-point { background: #ece9fd; color: #5a43c9; }
+        .badge-server       { background: #e6ecf7; color: #1f3f78; }
+        .badge-other        { background: #eef1f4; color: #55667a; }
+
+        .empty { text-align: center; padding: 56px 24px; color: var(--navy-soft); }
+        .empty-icon {
+            width: 52px; height: 52px; margin: 0 auto 14px;
+            border-radius: 50%;
+            background: var(--blue-light);
+            display: grid; place-items: center;
+        }
+        .empty strong { display: block; color: var(--navy); margin-bottom: 4px; }
+
+        footer { text-align: center; font-size: 0.8rem; color: var(--navy-soft); padding-bottom: 32px; }
+
+        @media (max-width: 860px) {
+            .grid { grid-template-columns: 1fr; }
+            .topbar-inner { padding: 14px 18px; }
+            main { padding: 24px 18px 40px; }
+            .brand-tag { display: none; }
+        }
     </style>
 </head>
 <body>
-    <h1>NetTrack</h1>
-    <p class="subtitle">Network Device Inventory Tracker</p>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="/" class="brand">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="9" y="2" width="6" height="5" rx="1"/>
+                        <rect x="2" y="17" width="6" height="5" rx="1"/>
+                        <rect x="16" y="17" width="6" height="5" rx="1"/>
+                        <path d="M12 7v5M5 17v-2.5h14V17M12 12v2.5"/>
+                    </svg>
+                </span>
+                <span>
+                    <span class="brand-name">NetTrack</span><br>
+                    <span class="brand-tag">Network Device Inventory</span>
+                </span>
+            </a>
+            <a href="/api/devices" class="api-link">View API &rarr;</a>
+        </div>
+    </header>
 
-    {% if error %}
-        <p class="error">{{ error }}</p>
-    {% endif %}
+    <main>
+        <div class="page-head">
+            <h1>Device inventory</h1>
+            <p>Register network devices and keep track of where they are deployed.</p>
+        </div>
 
-    <form method="POST" action="/add">
-        <input type="text" name="name" placeholder="Device name (e.g. Lab-Switch-01)"
-               value="{{ form.get('name', '') }}" required>
-
-        <select name="device_type" required>
-            <option value="">Select device type</option>
+        <section class="stats">
+            <div class="stat primary">
+                <div class="stat-label">Total devices</div>
+                <div class="stat-value">{{ devices|length }}</div>
+            </div>
             {% for t in device_types %}
-                <option value="{{ t }}" {% if form.get('device_type') == t %}selected{% endif %}>{{ t }}</option>
+            <div class="stat">
+                <div class="stat-label">{{ t }}s</div>
+                <div class="stat-value">{{ devices|selectattr('device_type', 'equalto', t)|list|length }}</div>
+            </div>
             {% endfor %}
-        </select>
+        </section>
 
-        <input type="text" name="ip_address" placeholder="IP address (e.g. 192.168.1.10)"
-               value="{{ form.get('ip_address', '') }}" required>
+        <div class="grid">
+            <section class="card">
+                <div class="card-head">
+                    <h2>Add a device</h2>
+                </div>
+                <div class="card-body">
+                    {% if error %}
+                    <div class="alert" role="alert">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px">
+                            <circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>
+                        </svg>
+                        <span>{{ error }}</span>
+                    </div>
+                    {% endif %}
 
-        <input type="text" name="location" placeholder="Location (optional)"
-               value="{{ form.get('location', '') }}">
+                    <form method="POST" action="/add">
+                        <div class="field">
+                            <label for="name">Device name</label>
+                            <input id="name" type="text" name="name" placeholder="e.g. Lab-Switch-01"
+                                   value="{{ form.get('name', '') }}" required>
+                        </div>
 
-        <button type="submit">Add device</button>
-    </form>
+                        <div class="field">
+                            <label for="device_type">Device type</label>
+                            <select id="device_type" name="device_type" required>
+                                <option value="">Select a type</option>
+                                {% for t in device_types %}
+                                <option value="{{ t }}" {% if form.get('device_type') == t %}selected{% endif %}>{{ t }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
 
-    <h2>Saved devices</h2>
-    {% if devices %}
-        <table>
-            <tr>
-                <th>ID</th><th>Name</th><th>Type</th><th>IP address</th><th>Location</th><th>Added</th>
-            </tr>
-            {% for d in devices %}
-            <tr>
-                <td>{{ d.id }}</td>
-                <td>{{ d.name }}</td>
-                <td>{{ d.device_type }}</td>
-                <td>{{ d.ip_address }}</td>
-                <td>{{ d.location or '-' }}</td>
-                <td>{{ d.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
-            </tr>
-            {% endfor %}
-        </table>
-    {% else %}
-        <p>No devices saved yet.</p>
-    {% endif %}
+                        <div class="field">
+                            <label for="ip_address">IP address</label>
+                            <input id="ip_address" type="text" name="ip_address" placeholder="e.g. 192.168.1.10"
+                                   value="{{ form.get('ip_address', '') }}" required>
+                        </div>
+
+                        <div class="field">
+                            <label for="location">Location <span class="optional">(optional)</span></label>
+                            <input id="location" type="text" name="location" placeholder="e.g. Server Room"
+                                   value="{{ form.get('location', '') }}">
+                        </div>
+
+                        <button type="submit" class="btn">Add device</button>
+                    </form>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="card-head">
+                    <h2>Saved devices</h2>
+                    <span class="count-pill">{{ devices|length }} total</span>
+                </div>
+
+                {% if devices %}
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Device</th>
+                                <th>Type</th>
+                                <th>IP address</th>
+                                <th>Location</th>
+                                <th>Added (UTC)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for d in devices %}
+                            <tr>
+                                <td>
+                                    <div class="device-name">{{ d.name }}</div>
+                                    <div class="device-id">#{{ d.id }}</div>
+                                </td>
+                                <td><span class="badge badge-{{ d.device_type|lower|replace(' ', '-') }}">{{ d.device_type }}</span></td>
+                                <td><span class="ip">{{ d.ip_address }}</span></td>
+                                <td>{% if d.location %}{{ d.location }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
+                                <td class="date">{{ d.created_at.strftime('%b %d, %Y · %H:%M') }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty">
+                    <div class="empty-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0077b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
+                        </svg>
+                    </div>
+                    <strong>No devices yet</strong>
+                    Add your first device using the form.
+                </div>
+                {% endif %}
+            </section>
+        </div>
+    </main>
+
+    <footer>NetTrack &middot; IT 412 Platform Technologies</footer>
 </body>
 </html>
