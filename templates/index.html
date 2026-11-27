@@ -2,6 +2,7 @@
 {% block title %}Devices{% endblock %}
 
 {% block content %}
+{% from "macros.html" import error_alert, device_fields %}
 {% set can_manage = has_role(current_user, 'admin') %}
 
 <div class="page-head">
@@ -9,25 +10,27 @@
     <p>Register network devices and keep track of where they are deployed.</p>
 </div>
 
-<section class="stats">
-    <div class="stat primary">
+<nav class="stats" aria-label="Filter devices by type">
+    <a href="{{ url_for('home') }}" class="stat {{ 'active' if not active_type }}"
+       {% if not active_type %}aria-current="true"{% endif %}>
         <div class="stat-label">Total devices</div>
-        <div class="stat-value">{{ devices|length }}</div>
-    </div>
+        <div class="stat-value">{{ all_devices|length }}</div>
+    </a>
     {% for t in device_types %}
-    <div class="stat">
-        <div class="stat-label">{{ t }}s</div>
-        <div class="stat-value">{{ devices|selectattr('device_type', 'equalto', t)|list|length }}</div>
-    </div>
+    <a href="{{ url_for('home', type=t) }}" class="stat {{ 'active' if active_type == t }}"
+       {% if active_type == t %}aria-current="true"{% endif %}>
+        <div class="stat-label">{{ type_plurals[t] }}</div>
+        <div class="stat-value">{{ all_devices|selectattr('device_type', 'equalto', t)|list|length }}</div>
+    </a>
     {% endfor %}
-</section>
+</nav>
 
 {% if not can_manage %}
 <div class="notice">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>
     </svg>
-    You have view-only access. Ask an Admin if you need to add or remove devices.
+    You have view-only access. Ask an Admin if you need to add, edit or remove devices.
 </div>
 {% endif %}
 
@@ -38,46 +41,10 @@
             <h2>Add a device</h2>
         </div>
         <div class="card-body">
-            {% if error %}
-            <div class="alert alert-error" role="alert">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>
-                </svg>
-                <span>{{ error }}</span>
-            </div>
-            {% endif %}
-
+            {{ error_alert(error) }}
             <form method="POST" action="{{ url_for('add') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-                <div class="field">
-                    <label for="name">Device name</label>
-                    <input id="name" type="text" name="name" placeholder="e.g. Lab-Switch-01"
-                           value="{{ form.get('name', '') }}" required>
-                </div>
-
-                <div class="field">
-                    <label for="device_type">Device type</label>
-                    <select id="device_type" name="device_type" required>
-                        <option value="">Select a type</option>
-                        {% for t in device_types %}
-                        <option value="{{ t }}" {% if form.get('device_type') == t %}selected{% endif %}>{{ t }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-
-                <div class="field">
-                    <label for="ip_address">IP address</label>
-                    <input id="ip_address" type="text" name="ip_address" placeholder="e.g. 192.168.1.10"
-                           value="{{ form.get('ip_address', '') }}" required>
-                </div>
-
-                <div class="field">
-                    <label for="location">Location <span class="optional">(optional)</span></label>
-                    <input id="location" type="text" name="location" placeholder="e.g. Server Room"
-                           value="{{ form.get('location', '') }}">
-                </div>
-
+                {{ device_fields(form, device_types) }}
                 <button type="submit" class="btn">Add device</button>
             </form>
         </div>
@@ -86,8 +53,20 @@
 
     <section class="card">
         <div class="card-head">
-            <h2>Saved devices</h2>
-            <span class="count-pill">{{ devices|length }} total</span>
+            <h2>
+                {% if active_type %}
+                {{ type_plurals[active_type] }}
+                <a href="{{ url_for('home') }}" class="filter-chip" title="Show all devices">
+                    Clear filter
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </a>
+                {% else %}
+                All devices
+                {% endif %}
+            </h2>
+            <span class="count-pill">
+                {% if active_type %}{{ devices|length }} of {{ all_devices|length }}{% else %}{{ devices|length }} total{% endif %}
+            </span>
         </div>
 
         {% if devices %}
@@ -116,10 +95,17 @@
                         <td class="date">{{ d.created_at.strftime('%b %d, %Y · %H:%M') }}</td>
                         {% if can_manage %}
                         <td class="actions">
+                            <a href="{{ url_for('edit', device_id=d.id, type=active_type) }}" class="icon-btn edit"
+                               title="Edit device" aria-label="Edit {{ d.name }}">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                                </svg>
+                            </a>
                             <form method="POST" action="{{ url_for('delete', device_id=d.id) }}"
                                   onsubmit="return confirm('Delete {{ d.name|e }}? This cannot be undone.');">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button type="submit" class="icon-btn" title="Delete device" aria-label="Delete {{ d.name }}">
+                                {% if active_type %}<input type="hidden" name="type" value="{{ active_type }}">{% endif %}
+                                <button type="submit" class="icon-btn danger" title="Delete device" aria-label="Delete {{ d.name }}">
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>
                                     </svg>
@@ -139,8 +125,13 @@
                     <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
                 </svg>
             </div>
+            {% if active_type %}
+            <strong>No {{ type_plurals[active_type]|lower }} yet</strong>
+            <a href="{{ url_for('home') }}">Show all devices</a>
+            {% else %}
             <strong>No devices yet</strong>
             {% if can_manage %}Add your first device using the form.{% else %}An Admin hasn't added any devices yet.{% endif %}
+            {% endif %}
         </div>
         {% endif %}
     </section>

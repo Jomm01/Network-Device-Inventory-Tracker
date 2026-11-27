@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ device.name }}{% endblock %}
+
+{% block content %}
+{% from "macros.html" import error_alert, device_fields %}
+
+<a href="{{ url_for('home', type=back_type) }}" class="back-link">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    Back to devices
+</a>
+
+<div class="page-head">
+    <h1>Edit device</h1>
+    <p>#{{ device.id }} &middot; added {{ device.created_at.strftime('%b %d, %Y · %H:%M') }} UTC</p>
+</div>
+
+<section class="card edit-card">
+    <div class="card-body">
+        {{ error_alert(error) }}
+        <form method="POST" action="{{ url_for('edit', device_id=device.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if back_type %}<input type="hidden" name="type" value="{{ back_type }}">{% endif %}
+            {{ device_fields(form, device_types) }}
+            <div class="form-actions">
+                <a href="{{ url_for('home', type=back_type) }}" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn">Save changes</button>
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}

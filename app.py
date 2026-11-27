@@ -27,6 +27,14 @@ app.config.update(
 )
 
 DEVICE_TYPES = ["Router", "Switch", "Access Point", "Server", "Other"]
+TYPE_PLURALS = {
+    "Router": "Routers",
+    "Switch": "Switches",
+    "Access Point": "Access Points",
+    "Server": "Servers",
+    "Other": "Others",
+}
+DEVICE_COLUMNS = "id, name, device_type, ip_address, location, created_at"
 
 # Roles from least to most powerful. A role can do everything the roles before it can.
 #   user       -> view devices
@@ -98,30 +106,51 @@ def validate_device(name, device_type, ip_address):
     return None
 
 
-def get_devices():
-    return db(
-        "SELECT id, name, device_type, ip_address, location, created_at "
-        "FROM devices ORDER BY id DESC;"
-    )
-
+# CRUD: Create, Read (all / one), Update, Delete.
+# Update and Delete return None when the device id doesn't exist.
 
 def add_device(name, device_type, ip_address, location):
     return db(
         "INSERT INTO devices (name, device_type, ip_address, location) "
-        "VALUES (%s, %s, %s, %s) "
-        "RETURNING id, name, device_type, ip_address, location, created_at;",
+        f"VALUES (%s, %s, %s, %s) RETURNING {DEVICE_COLUMNS};",
         (name, device_type, ip_address, location),
         fetch="one",
     )
 
 
-def delete_device(device_id):
-    """Delete a device. Returns the deleted row, or None if it didn't exist."""
+def get_devices(device_type=None):
+    if device_type:
+        return db(
+            f"SELECT {DEVICE_COLUMNS} FROM devices WHERE device_type = %s ORDER BY id DESC;",
+            (device_type,),
+        )
+    return db(f"SELECT {DEVICE_COLUMNS} FROM devices ORDER BY id DESC;")
+
+
+def get_device(device_id):
+    return db(f"SELECT {DEVICE_COLUMNS} FROM devices WHERE id = %s;", (device_id,), fetch="one")
+
+
+def update_device(device_id, name, device_type, ip_address, location):
     return db(
-        "DELETE FROM devices WHERE id = %s RETURNING id, name;",
-        (device_id,),
+        "UPDATE devices SET name = %s, device_type = %s, ip_address = %s, location = %s "
+        f"WHERE id = %s RETURNING {DEVICE_COLUMNS};",
+        (name, device_type, ip_address, location, device_id),
         fetch="one",
     )
+
+
+def delete_device(device_id):
+    return db(f"DELETE FROM devices WHERE id = %s RETURNING {DEVICE_COLUMNS};", (device_id,), fetch="one")
+
+
+def selected_type(value):
+    """Return value if it's a real device type (used for ?type= filters), else None."""
+    return value if value in DEVICE_TYPES else None
+
+
+def device_from_form(form):
+    return tuple(form.get(key, "").strip() for key in ("name", "device_type", "ip_address", "location"))
 
 
 def device_to_dict(row):
@@ -138,6 +167,15 @@ def device_to_dict(row):
 def clean(value):
     """Return a stripped string, or an empty string if value isn't text."""
     return value.strip() if isinstance(value, str) else ""
+
+
+def device_from_json():
+    """Read a device from the JSON body. Returns (fields, error)."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return None, "Request body must be valid JSON."
+    fields = tuple(clean(data.get(key)) for key in ("name", "device_type", "ip_address", "location"))
+    return fields, validate_device(*fields[:3])
 
 
 # ---------------------------------------------------------------- users
@@ -294,11 +332,20 @@ def logout():
 
 # ---------------------------------------------------------------- device pages
 
+@app.context_processor
+def device_helpers():
+    return {"device_types": DEVICE_TYPES, "type_plurals": TYPE_PLURALS}
+
+
 def render_home(error=None, form=None, status=200):
+    all_devices = get_devices()
+    active_type = selected_type(request.args.get("type"))
+    shown = [d for d in all_devices if d["device_type"] == active_type] if active_type else all_devices
     return render_template(
         "index.html",
-        devices=get_devices(),
-        device_types=DEVICE_TYPES,
+        all_devices=all_devices,
+        devices=shown,
+        active_type=active_type,
         error=error,
         form=form or {},
     ), status
@@ -313,11 +360,7 @@ def home():
 @app.route("/add", methods=["POST"])
 @role_required("admin")
 def add():
-    name = request.form.get("name", "").strip()
-    device_type = request.form.get("device_type", "").strip()
-    ip_address = request.form.get("ip_address", "").strip()
-    location = request.form.get("location", "").strip()
-
+    name, device_type, ip_address, location = device_from_form(request.form)
     error = validate_device(name, device_type, ip_address)
     if error:
         return render_home(error=error, form=request.form, status=400)
@@ -327,6 +370,28 @@ def add():
     return redirect(url_for("home"))
 
 
+@app.route("/devices/<int:device_id>/edit", methods=["GET", "POST"])
+@role_required("admin")
+def edit(device_id):
+    device = get_device(device_id)
+    if device is None:
+        abort(404, "That device doesn't exist.")
+    back_type = selected_type(request.values.get("type"))
+
+    if request.method == "POST":
+        name, device_type, ip_address, location = device_from_form(request.form)
+        error = validate_device(name, device_type, ip_address)
+        if error:
+            return render_template(
+                "edit.html", device=device, form=request.form, error=error, back_type=back_type
+            ), 400
+        update_device(device_id, name, device_type, ip_address, location)
+        flash(f"Updated {name}.", "success")
+        return redirect(url_for("home", type=back_type))
+
+    return render_template("edit.html", device=device, form=device, error=None, back_type=back_type)
+
+
 @app.route("/devices/<int:device_id>/delete", methods=["POST"])
 @role_required("admin")
 def delete(device_id):
@@ -334,7 +399,7 @@ def delete(device_id):
     if deleted is None:
         abort(404, "That device doesn't exist.")
     flash(f"Deleted {deleted['name']}.", "success")
-    return redirect(url_for("home"))
+    return redirect(url_for("home", type=selected_type(request.form.get("type"))))
 
 
 # ---------------------------------------------------------------- user management
@@ -436,31 +501,67 @@ def api_role_required(minimum):
     return decorator
 
 
+#   GET    /api/devices          list (optional ?type=Router)   user+   200 / 400
+#   POST   /api/devices          create                         admin+  201 / 400
+#   GET    /api/devices/<id>     read one                       user+   200 / 404
+#   PUT    /api/devices/<id>     update (all fields)            admin+  200 / 400 / 404
+#   DELETE /api/devices/<id>     delete                         admin+  200 / 404
+# Missing or wrong login -> 401, role too low -> 403.
+
+def device_not_found():
+    return jsonify({"error": "Device not found."}), 404
+
+
 @app.route("/api/devices", methods=["GET"])
 @api_role_required("user")
 def api_get_devices():
-    devices = [device_to_dict(d) for d in get_devices()]
+    device_type = request.args.get("type")
+    if device_type is not None and device_type not in DEVICE_TYPES:
+        return jsonify({"error": f"Unknown device type. Use one of: {', '.join(DEVICE_TYPES)}."}), 400
+    devices = [device_to_dict(d) for d in get_devices(device_type)]
     return jsonify(devices), 200
 
 
 @app.route("/api/devices", methods=["POST"])
 @api_role_required("admin")
 def api_add_device():
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify({"error": "Request body must be valid JSON."}), 400
-
-    name = clean(data.get("name"))
-    device_type = clean(data.get("device_type"))
-    ip_address = clean(data.get("ip_address"))
-    location = clean(data.get("location"))
-
-    error = validate_device(name, device_type, ip_address)
+    fields, error = device_from_json()
     if error:
         return jsonify({"error": error}), 400
-
-    row = add_device(name, device_type, ip_address, location)
+    row = add_device(*fields)
     return jsonify(device_to_dict(row)), 201
+
+
+@app.route("/api/devices/<int:device_id>", methods=["GET"])
+@api_role_required("user")
+def api_get_device(device_id):
+    device = get_device(device_id)
+    if device is None:
+        return device_not_found()
+    return jsonify(device_to_dict(device)), 200
+
+
+@app.route("/api/devices/<int:device_id>", methods=["PUT"])
+@api_role_required("admin")
+def api_update_device(device_id):
+    if get_device(device_id) is None:
+        return device_not_found()
+    fields, error = device_from_json()
+    if error:
+        return jsonify({"error": error}), 400
+    row = update_device(device_id, *fields)
+    if row is None:  # deleted in the meantime
+        return device_not_found()
+    return jsonify(device_to_dict(row)), 200
+
+
+@app.route("/api/devices/<int:device_id>", methods=["DELETE"])
+@api_role_required("admin")
+def api_delete_device(device_id):
+    row = delete_device(device_id)
+    if row is None:
+        return device_not_found()
+    return jsonify({"message": "Device deleted.", "device": device_to_dict(row)}), 200
 
 
 if __name__ == "__main__":
