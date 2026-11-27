@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>User accounts</h1>
+    <p>Create accounts and choose what each person can do.</p>
+</div>
+
+<section class="stats">
+    <div class="stat primary">
+        <div class="stat-label">Total accounts</div>
+        <div class="stat-value">{{ users|length }}</div>
+    </div>
+    {% for r in roles %}
+    <div class="stat">
+        <div class="stat-label">{{ r }}s</div>
+        <div class="stat-value">{{ users|selectattr('role', 'equalto', r)|list|length }}</div>
+    </div>
+    {% endfor %}
+</section>
+
+<div class="grid">
+    <section class="card">
+        <div class="card-head">
+            <h2>Create an account</h2>
+        </div>
+        <div class="card-body">
+            {% if error %}
+            <div class="alert alert-error" role="alert">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>
+                </svg>
+                <span>{{ error }}</span>
+            </div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('users_add') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="field">
+                    <label for="username">Username</label>
+                    <input id="username" type="text" name="username" placeholder="e.g. jdelacruz"
+                           value="{{ form.get('username', '') }}" autocomplete="off" required>
+                </div>
+
+                <div class="field">
+                    <label for="password">Password <span class="hint">(min 8 characters)</span></label>
+                    <input id="password" type="password" name="password" autocomplete="new-password" minlength="8" required>
+                </div>
+
+                <div class="field">
+                    <label for="role">Role</label>
+                    <select id="role" name="role" required>
+                        {% for r in roles %}
+                        <option value="{{ r }}" {% if form.get('role', 'user') == r %}selected{% endif %}>{{ r|capitalize }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <button type="submit" class="btn">Create account</button>
+            </form>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>All accounts</h2>
+            <span class="count-pill">{{ users|length }} total</span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Role</th>
+                        <th>Created (UTC)</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in users %}
+                    {% set is_me = u.id == current_user.id %}
+                    <tr>
+                        <td>
+                            <span class="device-name">{{ u.username }}</span>
+                            {% if is_me %}<span class="you-tag">(you)</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if is_me %}
+                            <span class="badge role role-{{ u.role }}">{{ u.role }}</span>
+                            {% else %}
+                            <form method="POST" action="{{ url_for('users_role', user_id=u.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <select name="role" class="inline-select" aria-label="Role for {{ u.username }}"
+                                        onchange="this.form.submit()">
+                                    {% for r in roles %}
+                                    <option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r|capitalize }}</option>
+                                    {% endfor %}
+                                </select>
+                                <noscript><button type="submit" class="link-btn">Save</button></noscript>
+                            </form>
+                            {% endif %}
+                        </td>
+                        <td class="date">{{ u.created_at.strftime('%b %d, %Y · %H:%M') }}</td>
+                        <td class="actions">
+                            {% if not is_me %}
+                            <form method="POST" action="{{ url_for('users_delete', user_id=u.id) }}"
+                                  onsubmit="return confirm('Delete the account {{ u.username|e }}?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="icon-btn" title="Delete account" aria-label="Delete {{ u.username }}">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>
+                                    </svg>
+                                </button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

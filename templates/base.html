@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}NetTrack{% endblock %} · NetTrack</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    {% from "macros.html" import logo %}
+
+    {% if current_user %}
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="{{ url_for('home') }}" class="brand">
+                <span class="brand-mark">{{ logo() }}</span>
+                <span>
+                    <span class="brand-name">NetTrack</span><br>
+                    <span class="brand-tag">Network Device Inventory</span>
+                </span>
+            </a>
+            <nav class="nav">
+                <a href="{{ url_for('home') }}" class="nav-link {% if request.endpoint == 'home' %}active{% endif %}">Devices</a>
+                {% if has_role(current_user, 'superadmin') %}
+                <a href="{{ url_for('users') }}" class="nav-link {% if request.endpoint == 'users' %}active{% endif %}">Users</a>
+                {% endif %}
+                <a href="{{ url_for('api_get_devices') }}" class="nav-link">API</a>
+                <span class="user-chip">
+                    <span class="user-name">{{ current_user.username }}</span>
+                    <span class="badge role role-{{ current_user.role }}">{{ current_user.role }}</span>
+                    <form method="POST" action="{{ url_for('logout') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="link-btn">Log out</button>
+                    </form>
+                </span>
+            </nav>
+        </div>
+    </header>
+    {% endif %}
+
+    <main>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flashes">
+            {% for category, message in messages %}
+            <div class="alert alert-{{ 'error' if category == 'error' else 'success' }}" role="status">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer>NetTrack &middot; IT 412 Platform Technologies</footer>
+</body>
+</html>

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+
+{% block content %}
+{% from "macros.html" import logo %}
+<div class="auth-wrap">
+    <section class="card auth-card">
+        <div class="card-body">
+            <div class="auth-title">
+                <div class="brand-mark">{{ logo(24) }}</div>
+                <h1>NetTrack</h1>
+                <p>Log in to the device inventory</p>
+            </div>
+
+            {% if error %}
+            <div class="alert alert-error" role="alert">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>
+                </svg>
+                <span>{{ error }}</span>
+            </div>
+            {% endif %}
+
+            <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="field">
+                    <label for="username">Username</label>
+                    <input id="username" type="text" name="username" value="{{ username }}"
+                           autocomplete="username" autofocus required>
+                </div>
+
+                <div class="field">
+                    <label for="password">Password</label>
+                    <input id="password" type="password" name="password"
+                           autocomplete="current-password" required>
+                </div>
+
+                <button type="submit" class="btn">Log in</button>
+            </form>
+        </div>
+    </section>
+</div>
+{% endblock %}
